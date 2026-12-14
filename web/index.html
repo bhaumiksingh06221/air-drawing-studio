@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Air Drawing Studio — Local Web Server</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>Air Drawing Studio</h1>
+      <span class="badge">Localhost &bull; Privacy-First</span>
+    </div>
+    <div class="toolbar" id="toolbar">
+      <div class="group" id="colorGroup">
+        <button class="swatch active" data-color="#ff2e4c" title="Red" style="background:#ff2e4c"></button>
+        <button class="swatch" data-color="#22c55e" title="Green" style="background:#22c55e"></button>
+        <button class="swatch" data-color="#3b82f6" title="Blue" style="background:#3b82f6"></button>
+        <button class="swatch" data-color="#facc15" title="Yellow" style="background:#facc15"></button>
+        <button class="swatch" data-color="#ffffff" title="White" style="background:#ffffff"></button>
+      </div>
+      <div class="group">
+        <button class="btn active" data-tool="PEN">Pen</button>
+        <button class="btn" data-tool="LINE">Line</button>
+        <button class="btn" data-tool="RECT">Rect</button>
+        <button class="btn" data-tool="CIRC">Circle</button>
+        <button class="btn" data-tool="ERASE">Eraser</button>
+      </div>
+      <div class="group">
+        <label class="slider-label">
+          Size <input type="range" id="brushSize" min="2" max="28" value="6" />
+          <span id="brushSizeVal">6px</span>
+        </label>
+      </div>
+      <div class="group">
+        <button class="btn" id="undoBtn">Undo</button>
+        <button class="btn" id="redoBtn">Redo</button>
+        <button class="btn danger" id="clearBtn">Clear</button>
+        <button class="btn primary" id="saveBtn">Save PNG</button>
+        <button class="btn" id="camBtn">Start Webcam</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-wrap">
+      <video id="webcam" autoplay playsinline muted></video>
