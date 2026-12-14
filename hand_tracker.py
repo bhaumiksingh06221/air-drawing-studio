@@ -75,3 +75,37 @@ class HandTracker:
         inference_ms = (time.perf_counter() - t0) * 1000.0
 
         if not result.hand_landmarks:
+            return HandDetectionResult(None, None, 0.0, inference_ms)
+
+        handedness_label: str | None = None
+        confidence = 1.0
+        if result.handedness and result.handedness[0]:
+            category = result.handedness[0][0]
+            handedness_label = category.category_name
+            confidence = float(category.score)
+
+        if confidence < self.min_handedness_conf:
+            return HandDetectionResult(None, handedness_label, confidence, inference_ms)
+
+        points = [
+            (int(lm.x * w), int(lm.y * h))
+            for lm in result.hand_landmarks[0]
+        ]
+        return HandDetectionResult(points, handedness_label, confidence, inference_ms)
+
+    @staticmethod
+    def draw_skeleton(frame: np.ndarray, points: list[tuple[int, int]]) -> None:
+        """Draw blue hand connections and bright green landmark dots onto frame."""
+        for start, end in HAND_CONNECTIONS:
+            cv2.line(frame, points[start], points[end], (255, 0, 0), 2)
+        for pt in points:
+            cv2.circle(frame, pt, 5, (0, 255, 0), -1)
+
+    def close(self) -> None:
+        self._detector.close()
+
+    def __enter__(self) -> HandTracker:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
