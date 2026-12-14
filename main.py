@@ -187,3 +187,81 @@ def main() -> None:
 
                 active_toast = toast_msg if time.monotonic() < toast_until else None
                 gesture_label = (
+                    state.stable_gesture.value if state.confirmed else "CHECKING..."
+                )
+                draw_status_and_hud(
+                    output,
+                    telemetry,
+                    gesture_label,
+                    active_tool,
+                    brush_radius,
+                    canvas_only_export,
+                    exporter.is_recording,
+                    exporter.recording_elapsed,
+                    show_metrics,
+                    active_toast,
+                )
+
+                if exporter.is_recording:
+                    if not exporter.write_frame(output):
+                        set_toast("Recording stopped (max duration reached)")
+
+                frame_ms = (time.perf_counter() - t_start) * 1000.0
+                telemetry.record_frame(
+                    frame_ms=frame_ms,
+                    inference_ms=detection.inference_ms,
+                    hand_detected=detection.points is not None,
+                    debounce_rejected=state.debounce_rejected,
+                    raw_point=state.raw_point,
+                    smoothed_point=state.smoothed_point,
+                )
+
+                cv2.imshow(config.WINDOW_TITLE, output)
+
+            key = cv2.waitKey(1) & 0xFF
+            if cv2.getWindowProperty(config.WINDOW_TITLE, cv2.WND_PROP_VISIBLE) < 1:
+                break
+
+            if key in (ord("1"), ord("2"), ord("3"), ord("4"), ord("5")):
+                idx = key - ord("1")
+                if idx < len(config.PALETTE_COLORS):
+                    color_idx = idx
+                    finalize_active_draw()
+                    engine.reset_pointer()
+                    set_toast(f"Color: {config.PALETTE_COLORS[color_idx][0]}")
+            elif key in (ord("+"), ord("=")):
+                brush_radius = min(30, brush_radius + 2)
+                set_toast(f"Brush size: {brush_radius}px")
+            elif key in (ord("-"), ord("_")):
+                brush_radius = max(2, brush_radius - 2)
+                set_toast(f"Brush size: {brush_radius}px")
+            elif key == ord("z") and canvas is not None:
+                finalize_active_draw()
+                if canvas.undo():
+                    set_toast("Undo")
+            elif key == ord("y") and canvas is not None:
+                finalize_active_draw()
+                if canvas.redo():
+                    set_toast("Redo")
+            elif key == ord("e"):
+                canvas_only_export = not canvas_only_export
+                mode_str = "Canvas-Only" if canvas_only_export else "Composite"
+                set_toast(f"Export mode: {mode_str}")
+            elif key == ord("s") and canvas is not None and not camera_muted:
+                try:
+                    saved = exporter.save_png(
+                        canvas,
+                        composite_frame=clean_composite,
+                        canvas_only=canvas_only_export,
+                    )
+                    set_toast(f"Saved {saved.name}")
+                    print(f"Saved PNG: {saved}")
+                except Exception as exc:
+                    set_toast(f"Save failed: {exc}")
+            elif key == ord("r") and canvas is not None and not camera_muted:
+                if not exporter.is_recording:
+                    try:
+                        rec_path = exporter.start_recording(canvas.width, canvas.height)
+                        set_toast(f"Recording: {rec_path.name}")
+                        print(f"Recording started: {rec_path}")
+                    except Exception as exc:
