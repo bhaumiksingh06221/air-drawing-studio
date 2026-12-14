@@ -219,3 +219,43 @@ def draw_status_and_hud(
         )
 
     if show_metrics:
+        snap = telemetry.snapshot()
+        lines = [
+            f"FPS: {snap.fps:.1f} ({snap.avg_frame_ms:.1f} ms)",
+            f"MediaPipe: {snap.avg_inference_ms:.1f} ms",
+            f"Hand Drop: {snap.hand_drop_rate_pct:.1f}%",
+            f"Debounce Rejects: {snap.debounce_rejections}",
+            f"Jitter: {snap.avg_jitter_px:.1f} px",
+        ]
+        for idx, line in enumerate(lines):
+            cv2.putText(
+                frame,
+                line,
+                (16, y_base + 28 + idx * 22),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.5,
+                (0, 255, 255),
+                1,
+            )
+
+    if toast_message:
+        cv2.putText(
+            frame,
+            toast_message,
+            (16, h - 54),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.55,
+            (0, 255, 255),
+            2,
+        )
+
+    cv2.rectangle(frame, (0, h - 38), (w, h), (28, 28, 28), -1)
+    cv2.putText(
+        frame,
+        "1-5:Color | +/-:Size | Z/Y:Undo/Redo | S:Save PNG | E:Export Mode | R:Rec | M:Mute | D:HUD | Q:Quit",
+        (12, h - 13),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.43,
+        (220, 220, 220),
+        1,
+    )
