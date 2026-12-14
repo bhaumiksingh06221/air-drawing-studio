@@ -51,3 +51,48 @@ def classify_landmarks(points: list[tuple[int, int]]) -> Gesture:
         return Gesture.PAUSE
     if index_up and middle_up and not ring_up and not pinky_up:
         return Gesture.CHANGE_COLOR
+    if not index_up and not middle_up and not ring_up and not pinky_up:
+        return Gesture.ERASE
+    if index_up and not middle_up:
+        return Gesture.DRAW
+    return Gesture.NONE
+
+
+class GestureEngine:
+    """Debounces raw gestures, enforces cooldowns, and smooths the drawing pointer."""
+
+    def __init__(
+        self,
+        stable_frames: int = config.STABLE_FRAMES,
+        cooldown_sec: float = config.GESTURE_COOLDOWN_SEC,
+        smoothing_alpha: float = config.SMOOTHING_ALPHA,
+    ) -> None:
+        self.stable_frames = max(1, stable_frames)
+        self.cooldown_sec = cooldown_sec
+        self.smoothing_alpha = smoothing_alpha
+
+        self._candidate: Gesture | None = None
+        self._candidate_count = 0
+        self._stable_gesture = Gesture.NO_HAND
+        self._last_triggered: Gesture | None = None
+        self._last_color_change_ts = 0.0
+        self._smoothed_point: tuple[int, int] | None = None
+
+    def reset_pointer(self) -> None:
+        """Clear pointer smoothing history (e.g., when lifting the finger)."""
+        self._smoothed_point = None
+
+    def update(
+        self,
+        points: list[tuple[int, int]] | None,
+        has_hand_detection: bool = True,
+        now: float | None = None,
+    ) -> GestureState:
+        """Process one frame of landmarks and return the stabilized GestureState."""
+        current_time = time.monotonic() if now is None else now
+
+        if points is None:
+            raw_gesture = Gesture.NO_HAND if not has_hand_detection else Gesture.LOW_CONFIDENCE
+            raw_point = None
+        else:
+            raw_gesture = classify_landmarks(points)
