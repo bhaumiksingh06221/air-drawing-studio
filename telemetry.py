@@ -43,3 +43,42 @@ class TelemetryTracker:
         frame_ms: float,
         inference_ms: float,
         hand_detected: bool,
+        debounce_rejected: bool,
+        raw_point: tuple[int, int] | None,
+        smoothed_point: tuple[int, int] | None,
+    ) -> None:
+        """Record telemetry for a single processed frame."""
+        self.total_frames += 1
+        self._frame_times_ms.append(max(0.0, frame_ms))
+        self._inference_times_ms.append(max(0.0, inference_ms))
+
+        if not hand_detected:
+            self.dropped_hand_frames += 1
+        if debounce_rejected:
+            self.debounce_rejections += 1
+        if raw_point is not None and smoothed_point is not None:
+            jitter = math.hypot(
+                raw_point[0] - smoothed_point[0],
+                raw_point[1] - smoothed_point[1],
+            )
+            self._jitter_samples_px.append(jitter)
+
+    def snapshot(self) -> TelemetrySnapshot:
+        """Compute current rolling and cumulative metrics."""
+        avg_frame_ms = (
+            sum(self._frame_times_ms) / len(self._frame_times_ms)
+            if self._frame_times_ms
+            else 0.0
+        )
+        fps = (1000.0 / avg_frame_ms) if avg_frame_ms > 0 else 0.0
+        avg_inf_ms = (
+            sum(self._inference_times_ms) / len(self._inference_times_ms)
+            if self._inference_times_ms
+            else 0.0
+        )
+        drop_pct = (
+            (self.dropped_hand_frames / self.total_frames) * 100.0
+            if self.total_frames > 0
+            else 0.0
+        )
+        avg_jitter = (
