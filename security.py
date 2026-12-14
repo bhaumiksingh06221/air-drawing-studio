@@ -86,3 +86,30 @@ def safe_export_path(
     ext: str,
     timestamp: datetime | None = None,
 ) -> Path:
+    """Build a sanitized, timestamped path guaranteed to stay inside base_dir."""
+    clean_prefix = re.sub(r"[^A-Za-z0-9_-]", "_", prefix).strip("_") or "export"
+    clean_ext = re.sub(r"[^A-Za-z0-9]", "", ext).lower()
+    if not clean_ext:
+        raise ValueError("File extension must not be empty.")
+
+    stamp = (timestamp or datetime.now()).strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    base_resolved = base_dir.resolve()
+    base_resolved.mkdir(parents=True, exist_ok=True)
+
+    candidate = (base_resolved / f"{clean_prefix}_{stamp}.{clean_ext}").resolve()
+    if candidate.parent != base_resolved:
+        raise SecurityError(f"Path traversal detected for export path: {candidate}")
+    return candidate
+
+
+def check_disk_space(
+    target_dir: Path = config.EXPORTS_DIR,
+    min_free_mb: int = config.MIN_FREE_DISK_MB,
+) -> float:
+    """Return free disk space in MB and raise SecurityError if below min_free_mb."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    usage = shutil.disk_usage(target_dir)
+    free_mb = usage.free / (1024 * 1024)
+    if free_mb < min_free_mb:
+        raise SecurityError(
+            f"Insufficient disk space ({free_mb:.1f} MB free, "
