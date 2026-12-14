@@ -63,3 +63,68 @@ class TestSecurity(unittest.TestCase):
 
     def test_verify_model_integrity_missing_or_empty(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing.task"
+            with self.assertRaises(FileNotFoundError):
+                security.verify_model_integrity(missing)
+
+            empty = Path(tmp) / "empty.task"
+            empty.write_bytes(b"")
+            with self.assertRaises(security.SecurityError):
+                security.verify_model_integrity(empty)
+
+    def test_download_rejects_http(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(security.SecurityError):
+                security.download_model("http://example.com/model.task", Path(tmp) / "m.task")
+
+    def test_safe_export_path_sanitizes_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "exports"
+            out = security.safe_export_path(base, "../../evil/name", "PNG")
+            self.assertEqual(out.parent, base.resolve())
+            self.assertTrue(out.name.endswith(".png"))
+            self.assertNotIn("..", out.name)
+
+    def test_check_disk_space(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            free_mb = security.check_disk_space(Path(tmp), min_free_mb=1)
+            self.assertGreater(free_mb, 1.0)
+            with self.assertRaises(security.SecurityError):
+                security.check_disk_space(Path(tmp), min_free_mb=10**12)
+
+
+class TestGestureEngine(unittest.TestCase):
+    def test_classify_landmarks(self) -> None:
+        self.assertEqual(classify_landmarks(make_hand_points(index_up=True)), Gesture.DRAW)
+        self.assertEqual(
+            classify_landmarks(make_hand_points(index_up=True, middle_up=True)),
+            Gesture.CHANGE_COLOR,
+        )
+        self.assertEqual(classify_landmarks(make_hand_points()), Gesture.ERASE)
+        self.assertEqual(
+            classify_landmarks(
+                make_hand_points(
+                    thumb_up=True,
+                    index_up=True,
+                    middle_up=True,
+                    ring_up=True,
+                    pinky_up=True,
+                )
+            ),
+            Gesture.PAUSE,
+        )
+
+    def test_debouncing_and_smoothing(self) -> None:
+        engine = GestureEngine(stable_frames=3, cooldown_sec=1.0, smoothing_alpha=0.5)
+        draw_pts_1 = make_hand_points(index_up=True, index_tip=(100, 100))
+        draw_pts_2 = make_hand_points(index_up=True, index_tip=(200, 100))
+
+        # Frame 1 & 2: not yet confirmed
+        s1 = engine.update(draw_pts_1, now=1.0)
+        self.assertFalse(s1.confirmed)
+        s2 = engine.update(draw_pts_1, now=1.1)
+        self.assertFalse(s2.confirmed)
+
+        # Frame 3: confirmed DRAW
+        s3 = engine.update(draw_pts_1, now=1.2)
+        self.assertTrue(s3.confirmed)
