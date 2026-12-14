@@ -167,3 +167,55 @@ class Toolbar:
             if hovered_btn is btn and hover_progress > 0:
                 bar_w = int((x2 - x1) * hover_progress)
                 cv2.rectangle(frame, (x1, y2 - 5), (x1 + bar_w, y2), (0, 255, 255), -1)
+
+
+def draw_status_and_hud(
+    frame: np.ndarray,
+    telemetry: TelemetryTracker,
+    gesture_text: str,
+    active_tool: ToolMode,
+    brush_radius: int,
+    canvas_only_export: bool,
+    is_recording: bool,
+    recording_elapsed: float,
+    show_metrics: bool,
+    toast_message: str | None = None,
+) -> None:
+    """Render status badges, optional telemetry HUD, and bottom keybind bar."""
+    h, w, _ = frame.shape
+    y_base = Toolbar.HEIGHT + 26
+
+    cv2.putText(
+        frame,
+        f"{gesture_text} | {active_tool.value} ({brush_radius}px)",
+        (16, y_base),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.6,
+        (0, 255, 0),
+        2,
+    )
+
+    export_mode = "CANVAS-ONLY" if canvas_only_export else "COMPOSITE"
+    cv2.putText(
+        frame,
+        f"CAMERA LIVE | EXPORT: {export_mode}",
+        (w - 340, y_base),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.52,
+        (200, 230, 255),
+        1,
+    )
+
+    if is_recording:
+        cv2.circle(frame, (w - 360, y_base - 6), 7, (0, 0, 255), -1)
+        cv2.putText(
+            frame,
+            f"REC {int(recording_elapsed)}s / {config.MAX_RECORDING_SECONDS}s",
+            (w - 340, y_base + 24),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.52,
+            (0, 0, 255),
+            2,
+        )
+
+    if show_metrics:
