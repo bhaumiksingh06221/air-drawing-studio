@@ -36,3 +36,42 @@ class HandDetectionResult:
 class HandTracker:
     """Wraps MediaPipe Tasks HandLandmarker in VIDEO mode."""
 
+    def __init__(
+        self,
+        model_path: Path = config.MODEL_PATH,
+        expected_sha256: str | None = config.EXPECTED_MODEL_SHA256,
+        min_detection_conf: float = config.MIN_HAND_DETECTION_CONFIDENCE,
+        min_presence_conf: float = config.MIN_HAND_PRESENCE_CONFIDENCE,
+        min_tracking_conf: float = config.MIN_TRACKING_CONFIDENCE,
+        min_handedness_conf: float = config.MIN_HANDEDNESS_CONFIDENCE,
+    ) -> None:
+        security.verify_model_integrity(model_path, expected_sha256)
+        self.min_handedness_conf = min_handedness_conf
+        self._last_timestamp_ms = -1
+
+        options = mp.tasks.vision.HandLandmarkerOptions(
+            base_options=mp.tasks.BaseOptions(model_asset_path=str(model_path)),
+            running_mode=mp.tasks.vision.RunningMode.VIDEO,
+            num_hands=1,
+            min_hand_detection_confidence=min_detection_conf,
+            min_hand_presence_confidence=min_presence_conf,
+            min_tracking_confidence=min_tracking_conf,
+        )
+        self._detector = mp.tasks.vision.HandLandmarker.create_from_options(options)
+
+    def detect(self, bgr_frame: np.ndarray) -> HandDetectionResult:
+        """Run hand landmark detection on a BGR frame and measure inference latency."""
+        h, w, _ = bgr_frame.shape
+        rgb_frame = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2RGB)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+
+        timestamp_ms = time.monotonic_ns() // 1_000_000
+        if timestamp_ms <= self._last_timestamp_ms:
+            timestamp_ms = self._last_timestamp_ms + 1
+        self._last_timestamp_ms = timestamp_ms
+
+        t0 = time.perf_counter()
+        result = self._detector.detect_for_video(mp_image, timestamp_ms)
+        inference_ms = (time.perf_counter() - t0) * 1000.0
+
+        if not result.hand_landmarks:
