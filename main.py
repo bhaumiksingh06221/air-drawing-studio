@@ -92,3 +92,98 @@ def main() -> None:
                 ok, frame = cap.read()
                 if not ok:
                     print("Error: Could not read camera frame.")
+                    break
+
+                frame = cv2.flip(frame, 1)
+                h, w, _ = frame.shape
+                if canvas is None:
+                    canvas = Canvas(w, h)
+
+                detection = tracker.detect(frame)
+                state = engine.update(
+                    detection.points,
+                    has_hand_detection=detection.points is not None or detection.confidence > 0,
+                )
+
+                if state.color_change_triggered:
+                    color_idx = (color_idx + 1) % len(config.PALETTE_COLORS)
+
+                color_name, color_bgr = config.PALETTE_COLORS[color_idx]
+
+                # Hover-dwell toolbar interaction
+                hover_pt = state.smoothed_point or state.raw_point
+                hovered_btn, hover_progress, btn_triggered = toolbar.update_hover(hover_pt)
+                if btn_triggered and hovered_btn is not None:
+                    if hovered_btn.kind == "color":
+                        color_idx = int(hovered_btn.value)
+                        color_name, color_bgr = config.PALETTE_COLORS[color_idx]
+                        set_toast(f"Color: {color_name}")
+                    elif hovered_btn.kind == "tool":
+                        finalize_active_draw()
+                        active_tool = ToolMode(hovered_btn.value)
+                        set_toast(f"Tool: {active_tool.value}")
+                    elif hovered_btn.kind == "action":
+                        finalize_active_draw()
+                        if hovered_btn.value == "UNDO" and canvas.undo():
+                            set_toast("Undo")
+                        elif hovered_btn.value == "REDO" and canvas.redo():
+                            set_toast("Redo")
+                        elif hovered_btn.value == "CLEAR":
+                            canvas.clear()
+                            set_toast("Canvas cleared")
+
+                in_toolbar = hovered_btn is not None
+
+                # Canvas drawing / erasing / shape preview
+                if state.confirmed and state.smoothed_point is not None and not in_toolbar:
+                    pt = state.smoothed_point
+                    if state.stable_gesture == Gesture.ERASE or (
+                        state.stable_gesture == Gesture.DRAW and active_tool == ToolMode.ERASER
+                    ):
+                        if not stroke_active:
+                            canvas.push_undo_snapshot()
+                            stroke_active = True
+                        canvas.erase_segment(previous_point, pt, config.ERASER_RADIUS)
+                        previous_point = pt
+                        shape_start = None
+                        shape_end = None
+                    elif state.stable_gesture == Gesture.DRAW:
+                        if active_tool == ToolMode.FREEHAND:
+                            if not stroke_active:
+                                canvas.push_undo_snapshot()
+                                stroke_active = True
+                            canvas.draw_freehand(previous_point, pt, color_bgr, brush_radius)
+                            previous_point = pt
+                        else:
+                            if shape_start is None:
+                                shape_start = pt
+                            shape_end = pt
+                    else:
+                        finalize_active_draw()
+                else:
+                    finalize_active_draw()
+
+                output = canvas.composite(frame)
+                clean_composite = output.copy()
+
+                if shape_start is not None and shape_end is not None:
+                    Canvas.render_shape(
+                        output, active_tool, shape_start, shape_end, color_bgr, brush_radius
+                    )
+
+                if show_skeleton and detection.points is not None:
+                    HandTracker.draw_skeleton(output, detection.points)
+
+                if state.smoothed_point is not None:
+                    is_erasing = (
+                        state.stable_gesture == Gesture.ERASE
+                        or active_tool == ToolMode.ERASER
+                    )
+                    cursor_color = (0, 0, 255) if is_erasing else color_bgr
+                    cursor_r = config.ERASER_RADIUS if is_erasing else brush_radius + 3
+                    cv2.circle(output, state.smoothed_point, cursor_r, cursor_color, 2)
+
+                toolbar.draw(output, color_idx, active_tool, hovered_btn, hover_progress)
+
+                active_toast = toast_msg if time.monotonic() < toast_until else None
+                gesture_label = (
