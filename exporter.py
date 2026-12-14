@@ -44,3 +44,40 @@ class ExportManager:
         self,
         canvas: Canvas,
         composite_frame: np.ndarray | None = None,
+        canvas_only: bool = config.DEFAULT_EXPORT_CANVAS_ONLY,
+    ) -> Path:
+        """Save drawing as a timestamped PNG (transparent canvas-only by default)."""
+        security.check_disk_space(self.exports_dir, self.min_free_disk_mb)
+        prefix = "drawing_canvas" if canvas_only else "drawing_composite"
+        out_path = security.safe_export_path(self.exports_dir, prefix, "png")
+
+        if canvas_only or composite_frame is None:
+            image = canvas.to_transparent_png()
+        else:
+            image = composite_frame
+
+        if not cv2.imwrite(str(out_path), image):
+            raise OSError(f"Failed to write PNG to '{out_path}'.")
+        return out_path
+
+    def start_recording(self, width: int, height: int, fps: float = 20.0) -> Path:
+        """Start an MP4 recording with disk-space verification."""
+        if self._writer is not None:
+            return self._recording_path  # type: ignore[return-value]
+
+        security.check_disk_space(self.exports_dir, self.min_free_disk_mb)
+        out_path = security.safe_export_path(self.exports_dir, "session", "mp4")
+
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        writer = cv2.VideoWriter(str(out_path), fourcc, fps, (width, height))
+        if not writer.isOpened():
+            writer.release()
+            raise OSError(f"Could not open VideoWriter for '{out_path}'.")
+
+        self._writer = writer
+        self._recording_path = out_path
+        self._recording_start_ts = time.monotonic()
+        return out_path
+
+    def write_frame(self, frame: np.ndarray) -> bool:
+        """Write a frame if recording; auto-stop if max_recording_seconds is reached."""
