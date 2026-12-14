@@ -1,0 +1,9 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+exports/
+benchmarks/
+models/*.task
+.env
