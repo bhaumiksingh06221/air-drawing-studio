@@ -265,3 +265,51 @@ def main() -> None:
                         set_toast(f"Recording: {rec_path.name}")
                         print(f"Recording started: {rec_path}")
                     except Exception as exc:
+                        set_toast(f"Record failed: {exc}")
+                else:
+                    saved_rec = exporter.stop_recording()
+                    if saved_rec:
+                        set_toast(f"Saved {saved_rec.name}")
+                        print(f"Recording saved: {saved_rec}")
+            elif key == ord("d"):
+                show_metrics = not show_metrics
+            elif key == ord("k"):
+                show_skeleton = not show_skeleton
+            elif key == ord("m"):
+                camera_muted = not camera_muted
+                finalize_active_draw()
+                engine.reset_pointer()
+                if camera_muted:
+                    cap.release()
+                    set_toast("Camera muted (hardware released)")
+                else:
+                    cap = cv2.VideoCapture(config.CAMERA_INDEX)
+                    if cap.isOpened():
+                        cap.set(cv2.CAP_PROP_FRAME_WIDTH, config.FRAME_WIDTH)
+                        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, config.FRAME_HEIGHT)
+                        set_toast("Camera resumed")
+                    else:
+                        camera_muted = True
+                        set_toast("Could not reopen camera")
+            elif key == ord("b"):
+                out_path = telemetry.export_json()
+                set_toast(f"Metrics: {out_path.name}")
+                print(f"Telemetry exported to {out_path}")
+            elif key == ord("c") and canvas is not None:
+                finalize_active_draw()
+                canvas.clear()
+                engine.reset_pointer()
+                set_toast("Canvas cleared (Z to undo)")
+            elif key == ord("q"):
+                break
+    finally:
+        saved_rec = exporter.stop_recording()
+        if saved_rec:
+            print(f"Recording finalized: {saved_rec}")
+        cap.release()
+        cv2.destroyAllWindows()
+        tracker.close()
+
+
+if __name__ == "__main__":
+    main()
