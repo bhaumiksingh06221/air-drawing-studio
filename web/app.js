@@ -302,3 +302,96 @@ async function startCameraAndTracking() {
 
     try {
       await initHandLandmarker();
+      showToast("Camera & Air Hand Tracking ready!");
+    } catch (err) {
+      console.error(err);
+      showToast("Webcam active (hand model failed to load; mouse still works)");
+    }
+  } catch {
+    document.getElementById("camVal").textContent = "DENIED";
+    showToast("Camera permission denied. Allow camera access or use Mouse/Touch.");
+  }
+}
+
+document.getElementById("camBtn").addEventListener("click", startCameraAndTracking);
+document.getElementById("grantCamBtn").addEventListener("click", startCameraAndTracking);
+document.getElementById("mouseOnlyBtn").addEventListener("click", () => {
+  cameraGateEl.classList.add("hidden");
+  showToast("Mouse / Touch mode active");
+});
+
+function processHandFrame(now) {
+  if (!camStream || !handLandmarker || webcamEl.readyState < 2) return;
+  if (webcamEl.currentTime === lastVideoTime) return;
+  lastVideoTime = webcamEl.currentTime;
+
+  const result = handLandmarker.detectForVideo(webcamEl, now);
+  pctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+
+  let rawGesture = "NO HAND";
+  let rawPt = null;
+
+  if (result.landmarks && result.landmarks.length > 0) {
+    const lms = result.landmarks[0];
+    rawGesture = classifyLandmarks(lms);
+
+    // Mirror X to match flipped video
+    const toCanvas = (lm) => ({
+      x: (1 - lm.x) * drawCanvas.width,
+      y: lm.y * drawCanvas.height,
+    });
+    rawPt = toCanvas(lms[8]);
+
+    // Draw blue skeleton lines and bright green landmark dots (matching demo photo)
+    pctx.save();
+    pctx.strokeStyle = "#0066ff";
+    pctx.lineWidth = 2.5;
+    for (const [a, b] of HAND_CONNECTIONS) {
+      const pa = toCanvas(lms[a]);
+      const pb = toCanvas(lms[b]);
+      pctx.beginPath();
+      pctx.moveTo(pa.x, pa.y);
+      pctx.lineTo(pb.x, pb.y);
+      pctx.stroke();
+    }
+    pctx.fillStyle = "#00ff00";
+    for (const lm of lms) {
+      const pt = toCanvas(lm);
+      pctx.beginPath();
+      pctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+      pctx.fill();
+    }
+    pctx.restore();
+  }
+
+  if (rawGesture === candidateGesture) {
+    candidateCount++;
+  } else {
+    candidateGesture = rawGesture;
+    candidateCount = 1;
+  }
+  if (candidateCount >= STABLE_FRAMES) {
+    stableGesture = candidateGesture;
+  }
+  const confirmed = rawGesture === stableGesture && candidateCount >= STABLE_FRAMES;
+  const displayGesture = confirmed ? stableGesture : "CHECKING...";
+  document.getElementById("gestureVal").textContent = displayGesture;
+
+  // On-canvas HUD matching demo photo
+  pctx.save();
+  pctx.font = "bold 20px system-ui, sans-serif";
+  pctx.fillStyle = rawPt ? "#00ff00" : "#ff3b3b";
+  pctx.fillText(rawPt ? "HAND DETECTED" : "NO HAND", 20, 36);
+  pctx.fillStyle = confirmed ? "#00ff00" : "#facc15";
+  pctx.fillText(displayGesture, 20, 68);
+  const colorName = (SWATCHES[activeColorIdx].title || "COLOR").toUpperCase();
+  pctx.fillStyle = activeColor;
+  pctx.fillText(`CURRENT COLOR: ${colorName}`, 20, 100);
+  pctx.restore();
+
+  if (confirmed && stableGesture === "CHANGE COLOR" && lastTriggeredGesture !== "CHANGE COLOR") {
+    if (now - lastColorChangeTs >= COLOR_COOLDOWN_MS) {
+      selectColorByIndex(activeColorIdx + 1);
+      lastColorChangeTs = now;
+      showToast("Color switched via Peace gesture");
+    }
