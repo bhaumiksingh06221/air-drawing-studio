@@ -127,3 +127,26 @@ class GestureEngine:
             self._last_triggered = self._stable_gesture
 
         active_pointer_gesture = confirmed and self._stable_gesture in (
+            Gesture.DRAW,
+            Gesture.ERASE,
+        )
+        if active_pointer_gesture and raw_point is not None:
+            if self._smoothed_point is None:
+                self._smoothed_point = raw_point
+            else:
+                a = self.smoothing_alpha
+                sx = int(a * raw_point[0] + (1.0 - a) * self._smoothed_point[0])
+                sy = int(a * raw_point[1] + (1.0 - a) * self._smoothed_point[1])
+                self._smoothed_point = (sx, sy)
+        else:
+            self._smoothed_point = None
+
+        return GestureState(
+            raw_gesture=raw_gesture,
+            stable_gesture=self._stable_gesture,
+            confirmed=confirmed,
+            color_change_triggered=color_change_triggered,
+            debounce_rejected=debounce_rejected,
+            raw_point=raw_point,
+            smoothed_point=self._smoothed_point,
+        )
