@@ -161,3 +161,144 @@ SWATCHES.forEach((btn, idx) => {
     showToast("Color selected");
   });
 });
+
+document.querySelectorAll("[data-tool]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-tool]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeTool = btn.dataset.tool;
+    document.getElementById("toolVal").textContent = activeTool;
+  });
+});
+
+document.getElementById("brushSize").addEventListener("input", (e) => {
+  brushSize = Number(e.target.value);
+  document.getElementById("brushSizeVal").textContent = `${brushSize}px`;
+});
+
+document.getElementById("undoBtn").addEventListener("click", () => {
+  if (!undoStack.length) return;
+  redoStack.push(ctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
+  ctx.putImageData(undoStack.pop(), 0, 0);
+  document.getElementById("undoVal").textContent = undoStack.length;
+  showToast("Undo");
+});
+
+document.getElementById("redoBtn").addEventListener("click", () => {
+  if (!redoStack.length) return;
+  undoStack.push(ctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
+  ctx.putImageData(redoStack.pop(), 0, 0);
+  document.getElementById("undoVal").textContent = undoStack.length;
+  showToast("Redo");
+});
+
+document.getElementById("clearBtn").addEventListener("click", () => {
+  pushUndo();
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  showToast("Canvas cleared");
+});
+
+document.getElementById("saveBtn").addEventListener("click", async () => {
+  const dataUrl = drawCanvas.toDataURL("image/png");
+  try {
+    const res = await fetch("/api/save-png", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: dataUrl }),
+    });
+    const data = await res.json();
+    if (res.ok) showToast(`Saved ${data.filename}`);
+    else showToast(`Save error: ${data.error}`);
+  } catch {
+    showToast("Save failed");
+  }
+});
+
+// Hand gesture classification & tracking
+function classifyLandmarks(lms) {
+  const indexUp = lms[8].y < lms[6].y;
+  const middleUp = lms[12].y < lms[10].y;
+  const ringUp = lms[16].y < lms[14].y;
+  const pinkyUp = lms[20].y < lms[18].y;
+  const thumbDist = Math.hypot(lms[4].x - lms[5].x, lms[4].y - lms[5].y);
+  const palmWidth = Math.hypot(lms[5].x - lms[17].x, lms[5].y - lms[17].y);
+  const thumbUp = palmWidth > 0 && thumbDist > 0.4 * palmWidth;
+
+  if (indexUp && middleUp && ringUp && pinkyUp && thumbUp) return "PAUSE DRAWING";
+  if (indexUp && middleUp && !ringUp && !pinkyUp) return "CHANGE COLOR";
+  if (!indexUp && !middleUp && !ringUp && !pinkyUp) return "ERASE";
+  if (indexUp && !middleUp) return "DRAW";
+  return "NO GESTURE";
+}
+
+function finalizeHandStroke() {
+  if (handShapeStart && handShapeEnd) {
+    drawShape(ctx, activeTool, handShapeStart, handShapeEnd, activeColor, brushSize);
+  }
+  handStrokeActive = false;
+  handPrevPt = null;
+  handShapeStart = null;
+  handShapeEnd = null;
+}
+
+async function initHandLandmarker() {
+  if (handLandmarker) return handLandmarker;
+  showToast("Loading fast GPU hand tracking...");
+  const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  const fileset = await vision.FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+  );
+  const baseOpts = {
+    runningMode: "VIDEO",
+    numHands: 1,
+    minHandDetectionConfidence: 0.5,
+    minHandPresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+  };
+  try {
+    handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: "/models/hand_landmarker.task", delegate: "GPU" },
+      ...baseOpts,
+    });
+  } catch {
+    handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: "/models/hand_landmarker.task", delegate: "CPU" },
+      ...baseOpts,
+    });
+  }
+  return handLandmarker;
+}
+
+function stopCamera() {
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+  }
+  finalizeHandStroke();
+  smoothedHandPt = null;
+  pctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+  webcamEl.style.display = "none";
+  document.getElementById("camBtn").textContent = "Start Webcam";
+  document.getElementById("camVal").textContent = "MUTED";
+  document.getElementById("gestureVal").textContent = "WAITING";
+}
+
+async function startCameraAndTracking() {
+  if (camStream) {
+    stopCamera();
+    showToast("Camera muted");
+    return;
+  }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 960 }, height: { ideal: 560 }, frameRate: { ideal: 60, min: 30 }, facingMode: "user" },
+    });
+    webcamEl.srcObject = camStream;
+    await webcamEl.play();
+    webcamEl.style.display = "block";
+    cameraGateEl.classList.add("hidden");
+    document.getElementById("camBtn").textContent = "Mute Webcam";
+    document.getElementById("camVal").textContent = "LIVE";
+
+    try {
+      await initHandLandmarker();
