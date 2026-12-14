@@ -82,3 +82,32 @@ class TelemetryTracker:
             else 0.0
         )
         avg_jitter = (
+            sum(self._jitter_samples_px) / len(self._jitter_samples_px)
+            if self._jitter_samples_px
+            else 0.0
+        )
+        return TelemetrySnapshot(
+            total_frames=self.total_frames,
+            fps=round(fps, 2),
+            avg_frame_ms=round(avg_frame_ms, 2),
+            avg_inference_ms=round(avg_inf_ms, 2),
+            hand_drop_rate_pct=round(drop_pct, 2),
+            debounce_rejections=self.debounce_rejections,
+            avg_jitter_px=round(avg_jitter, 2),
+        )
+
+    def export_json(self, output_dir: Path = config.BENCHMARKS_DIR) -> Path:
+        """Write current telemetry snapshot to a timestamped JSON file."""
+        path = security.safe_export_path(output_dir, "telemetry", "json")
+        path.write_text(json.dumps(asdict(self.snapshot()), indent=2), encoding="utf-8")
+        return path
+
+    def export_csv(self, output_dir: Path = config.BENCHMARKS_DIR) -> Path:
+        """Write current telemetry snapshot to a timestamped CSV file."""
+        path = security.safe_export_path(output_dir, "telemetry", "csv")
+        data = asdict(self.snapshot())
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(data.keys()))
+            writer.writeheader()
+            writer.writerow(data)
+        return path
