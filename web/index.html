@@ -47,3 +47,52 @@
   <main class="workspace">
     <section class="stage-wrap">
       <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="drawCanvas" width="960" height="560"></canvas>
+      <canvas id="previewCanvas" width="960" height="560"></canvas>
+      <div class="camera-gate" id="cameraGate">
+        <div class="gate-card">
+          <h3>Camera Access Required for Air Drawing</h3>
+          <p>Grant webcam access to draw in the air with your hand gestures. Video stays 100% local in your browser.</p>
+          <div class="gate-actions">
+            <button class="btn primary" id="grantCamBtn">Allow Camera &amp; Start</button>
+            <button class="btn" id="mouseOnlyBtn">Use Mouse / Touch Instead</button>
+          </div>
+        </div>
+      </div>
+      <div class="stage-hint" id="stageHint">
+        Index Up: Draw &bull; Peace: Next Color &bull; Fist: Erase &bull; Open Palm: Pause
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h2>Live Telemetry</h2>
+        <div class="stat-row"><span>Render FPS</span><strong id="fpsVal">0.0</strong></div>
+        <div class="stat-row"><span>Active Tool</span><strong id="toolVal">PEN</strong></div>
+        <div class="stat-row"><span>Hand Gesture</span><strong id="gestureVal">WAITING</strong></div>
+        <div class="stat-row"><span>Camera Status</span><strong id="camVal">MUTED</strong></div>
+        <div class="stat-row"><span>Undo Depth</span><strong id="undoVal">0</strong></div>
+      </div>
+
+      <div class="card">
+        <h2>Security &amp; Privacy</h2>
+        <ul class="checks">
+          <li>Local-only execution (127.0.0.1)</li>
+          <li>Canvas-only PNG export by default</li>
+          <li>SHA-256 model check: <span id="modelHashVal">checking...</span></li>
+          <li>Path-traversal &amp; disk-space guards</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Python Benchmark</h2>
+        <div id="benchBox" class="bench-box">Loading latest benchmark...</div>
+        <button class="btn full" id="refreshBenchBtn">Refresh Metrics</button>
+      </div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
