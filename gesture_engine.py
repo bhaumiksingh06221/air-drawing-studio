@@ -96,3 +96,34 @@ class GestureEngine:
             raw_point = None
         else:
             raw_gesture = classify_landmarks(points)
+            raw_point = points[8]
+
+        debounce_rejected = False
+        if raw_gesture == self._candidate:
+            self._candidate_count += 1
+        else:
+            if self._candidate is not None and 0 < self._candidate_count < self.stable_frames:
+                debounce_rejected = True
+            self._candidate = raw_gesture
+            self._candidate_count = 1
+
+        if self._candidate_count >= self.stable_frames:
+            self._stable_gesture = self._candidate
+
+        confirmed = (
+            raw_gesture == self._stable_gesture
+            and self._candidate_count >= self.stable_frames
+        )
+
+        color_change_triggered = False
+        if confirmed:
+            if (
+                self._stable_gesture == Gesture.CHANGE_COLOR
+                and self._last_triggered != Gesture.CHANGE_COLOR
+                and (current_time - self._last_color_change_ts) >= self.cooldown_sec
+            ):
+                color_change_triggered = True
+                self._last_color_change_ts = current_time
+            self._last_triggered = self._stable_gesture
+
+        active_pointer_gesture = confirmed and self._stable_gesture in (
