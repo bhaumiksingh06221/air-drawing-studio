@@ -39,3 +39,17 @@ GESTURE_COOLDOWN_SEC = 0.8      # Cooldown between discrete actions (e.g., color
 CLEAR_HOLD_SEC = 1.5            # Hold duration required for destructive clear
 
 # ---------------- DRAWING DEFAULTS ----------------
+DEFAULT_BRUSH_RADIUS = 6
+ERASER_RADIUS = 24
+PALETTE_COLORS: list[tuple[str, tuple[int, int, int]]] = [
+    ("RED", (0, 0, 255)),
+    ("GREEN", (0, 255, 0)),
+    ("BLUE", (255, 0, 0)),
+    ("YELLOW", (0, 255, 255)),
+    ("WHITE", (255, 255, 255)),
+]
+
+# ---------------- SECURITY & PRIVACY ----------------
+DEFAULT_EXPORT_CANVAS_ONLY = True   # Never export webcam feed unless explicitly toggled
+MAX_RECORDING_SECONDS = 300         # 5-minute safety cap on MP4 recordings
+MIN_FREE_DISK_MB = 250              # Refuse new recordings if free disk space is low
