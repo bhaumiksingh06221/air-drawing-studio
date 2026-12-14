@@ -76,3 +76,35 @@ class Canvas:
     def erase_segment(
         self,
         pt1: tuple[int, int] | None,
+        pt2: tuple[int, int],
+        radius: int,
+    ) -> None:
+        """Erase along a segment so fast hand movements do not leave gaps."""
+        if pt1 is not None:
+            cv2.line(self.layer, pt1, pt2, (0, 0, 0), radius * 2)
+        cv2.circle(self.layer, pt2, radius, (0, 0, 0), -1)
+
+    @staticmethod
+    def render_shape(
+        target: np.ndarray,
+        tool: ToolMode,
+        start_pt: tuple[int, int],
+        end_pt: tuple[int, int],
+        color: tuple[int, int, int],
+        radius: int,
+    ) -> None:
+        """Render LINE, RECTANGLE, or CIRCLE onto target image."""
+        thickness = max(2, radius * 2)
+        if tool == ToolMode.LINE:
+            cv2.line(target, start_pt, end_pt, color, thickness)
+        elif tool == ToolMode.RECTANGLE:
+            cv2.rectangle(target, start_pt, end_pt, color, thickness)
+        elif tool == ToolMode.CIRCLE:
+            r = int(math.hypot(end_pt[0] - start_pt[0], end_pt[1] - start_pt[1]))
+            cv2.circle(target, start_pt, max(1, r), color, thickness)
+
+    def commit_shape(
+        self,
+        tool: ToolMode,
+        start_pt: tuple[int, int],
+        end_pt: tuple[int, int],
