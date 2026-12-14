@@ -113,3 +113,24 @@ def check_disk_space(
     if free_mb < min_free_mb:
         raise SecurityError(
             f"Insufficient disk space ({free_mb:.1f} MB free, "
+            f"minimum {min_free_mb} MB required)."
+        )
+    return free_mb
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Model integrity & download helper.")
+    parser.add_argument("--download", action="store_true", help="Download official MediaPipe model.")
+    parser.add_argument("--hash", action="store_true", help="Print SHA-256 of local model.")
+    args = parser.parse_args()
+
+    if args.download:
+        digest = download_model()
+        print(f"Downloaded to {config.MODEL_PATH}\nSHA-256: {digest}")
+    elif args.hash:
+        digest = verify_model_integrity()
+        print(f"Verified {config.MODEL_PATH}\nSHA-256: {digest}")
+    else:
+        parser.print_help()
