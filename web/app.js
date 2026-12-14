@@ -395,3 +395,74 @@ function processHandFrame(now) {
       lastColorChangeTs = now;
       showToast("Color switched via Peace gesture");
     }
+  }
+  if (confirmed) lastTriggeredGesture = stableGesture;
+
+  if (confirmed && (stableGesture === "DRAW" || stableGesture === "ERASE") && rawPt) {
+    smoothedHandPt = smoothedHandPt
+      ? {
+          x: SMOOTHING_ALPHA * rawPt.x + (1 - SMOOTHING_ALPHA) * smoothedHandPt.x,
+          y: SMOOTHING_ALPHA * rawPt.y + (1 - SMOOTHING_ALPHA) * smoothedHandPt.y,
+        }
+      : rawPt;
+
+    const isErasing = stableGesture === "ERASE" || activeTool === "ERASE";
+    if (isErasing || activeTool === "FREEHAND" || activeTool === "PEN") {
+      if (!handStrokeActive) {
+        pushUndo();
+        handStrokeActive = true;
+      }
+      drawSegment(handPrevPt, smoothedHandPt, activeColor, brushSize, isErasing);
+      handPrevPt = smoothedHandPt;
+    } else {
+      if (!handStrokeActive) {
+        pushUndo();
+        handStrokeActive = true;
+      }
+      if (!handShapeStart) handShapeStart = smoothedHandPt;
+      handShapeEnd = smoothedHandPt;
+      drawShape(pctx, activeTool, handShapeStart, handShapeEnd, activeColor, brushSize);
+    }
+
+    pctx.save();
+    pctx.strokeStyle = isErasing ? "#ef4444" : activeColor;
+    pctx.lineWidth = 2;
+    pctx.beginPath();
+    pctx.arc(smoothedHandPt.x, smoothedHandPt.y, isErasing ? brushSize * 1.5 : brushSize + 3, 0, Math.PI * 2);
+    pctx.stroke();
+    pctx.restore();
+  } else {
+    finalizeHandStroke();
+    smoothedHandPt = null;
+  }
+}
+
+async function loadStatus() {
+  try {
+    const res = await fetch("/api/status");
+    const data = await res.json();
+    document.getElementById("modelHashVal").textContent = data.model_verified ? "OK" : "MISSING";
+    document.getElementById("benchBox").textContent = data.latest_benchmark
+      ? JSON.stringify(data.latest_benchmark, null, 2)
+      : "No benchmark run yet. Run: python benchmark.py";
+  } catch {
+    document.getElementById("benchBox").textContent = "Could not load server status.";
+  }
+}
+document.getElementById("refreshBenchBtn").addEventListener("click", loadStatus);
+loadStatus();
+
+// Main animation + FPS loop
+let frames = 0;
+let lastFpsTs = performance.now();
+function loop(now) {
+  processHandFrame(now);
+  frames++;
+  if (now - lastFpsTs >= 1000) {
+    document.getElementById("fpsVal").textContent = ((frames * 1000) / (now - lastFpsTs)).toFixed(1);
+    frames = 0;
+    lastFpsTs = now;
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
