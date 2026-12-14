@@ -81,3 +81,24 @@ class ExportManager:
 
     def write_frame(self, frame: np.ndarray) -> bool:
         """Write a frame if recording; auto-stop if max_recording_seconds is reached."""
+        if self._writer is None:
+            return False
+
+        if self.recording_elapsed >= self.max_recording_seconds:
+            self.stop_recording()
+            return False
+
+        self._writer.write(frame)
+        return True
+
+    def stop_recording(self) -> Path | None:
+        """Stop active recording and return the saved file path."""
+        if self._writer is None:
+            return None
+
+        self._writer.release()
+        saved_path = self._recording_path
+        self._writer = None
+        self._recording_path = None
+        self._recording_start_ts = None
+        return saved_path
