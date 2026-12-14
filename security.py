@@ -45,3 +45,44 @@ def verify_model_integrity(
         if actual_hash != normalized:
             raise SecurityError(
                 f"Model SHA-256 mismatch for '{model_path}': "
+                f"expected {normalized}, got {actual_hash}."
+            )
+    return actual_hash
+
+
+def download_model(
+    url: str = config.MODEL_DOWNLOAD_URL,
+    dest_path: Path = config.MODEL_PATH,
+    expected_sha256: str | None = config.EXPECTED_MODEL_SHA256,
+) -> str:
+    """Download the MediaPipe model over HTTPS and verify its integrity."""
+    if not url.startswith("https://"):
+        raise SecurityError(f"Refusing insecure model download URL: {url}")
+
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = dest_path.with_suffix(".task.tmp")
+
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response, tmp_path.open("wb") as out:
+            shutil.copyfileobj(response, out)
+
+        actual_hash = compute_sha256(tmp_path)
+        if expected_sha256 is not None and actual_hash != expected_sha256.strip().lower():
+            raise SecurityError(
+                f"Downloaded model failed SHA-256 verification "
+                f"(expected {expected_sha256}, got {actual_hash})."
+            )
+
+        tmp_path.replace(dest_path)
+        return actual_hash
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+
+def safe_export_path(
+    base_dir: Path,
+    prefix: str,
+    ext: str,
+    timestamp: datetime | None = None,
+) -> Path:
