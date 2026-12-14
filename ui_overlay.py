@@ -89,3 +89,81 @@ class Toolbar:
 
     def hit_test(self, point: tuple[int, int] | None) -> ToolbarButton | None:
         if point is None:
+            return None
+        px, py = point
+        for btn in self.buttons:
+            x1, y1, x2, y2 = btn.rect
+            if x1 <= px <= x2 and y1 <= py <= y2:
+                return btn
+        return None
+
+    def update_hover(
+        self,
+        point: tuple[int, int] | None,
+        now: float | None = None,
+    ) -> tuple[ToolbarButton | None, float, bool]:
+        """Update hover-dwell state; returns (hovered_button, progress_0_to_1, triggered)."""
+        current_time = time.monotonic() if now is None else now
+        btn = self.hit_test(point)
+
+        if btn is None:
+            self._hovered_id = None
+            self._hover_start_ts = None
+            self._triggered_current_hover = False
+            return None, 0.0, False
+
+        btn_id = f"{btn.kind}:{btn.value}"
+        if btn_id != self._hovered_id:
+            self._hovered_id = btn_id
+            self._hover_start_ts = current_time
+            self._triggered_current_hover = False
+            return btn, 0.0, False
+
+        elapsed = current_time - (self._hover_start_ts or current_time)
+        progress = min(1.0, elapsed / max(0.05, btn.hold_sec))
+        triggered = False
+        if progress >= 1.0 and not self._triggered_current_hover:
+            self._triggered_current_hover = True
+            triggered = True
+        return btn, progress, triggered
+
+    def draw(
+        self,
+        frame: np.ndarray,
+        active_color_idx: int,
+        active_tool: ToolMode,
+        hovered_btn: ToolbarButton | None,
+        hover_progress: float,
+    ) -> None:
+        """Render the top toolbar onto frame."""
+        self.ensure_width(frame.shape[1])
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (0, 0), (frame.shape[1], self.HEIGHT), (28, 28, 28), -1)
+        cv2.addWeighted(overlay, 0.78, frame, 0.22, 0, frame)
+
+        for btn in self.buttons:
+            x1, y1, x2, y2 = btn.rect
+            cv2.rectangle(frame, (x1, y1), (x2, y2), btn.fill_bgr, -1)
+
+            is_selected = (
+                (btn.kind == "color" and btn.value == str(active_color_idx))
+                or (btn.kind == "tool" and btn.value == active_tool.value)
+            )
+            border_color = (255, 255, 255) if is_selected else (120, 120, 120)
+            border_thick = 2 if is_selected else 1
+            cv2.rectangle(frame, (x1, y1), (x2, y2), border_color, border_thick)
+
+            if btn.kind != "color":
+                cv2.putText(
+                    frame,
+                    btn.label,
+                    (x1 + 8, y1 + 28),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.46,
+                    (255, 255, 255),
+                    1,
+                )
+
+            if hovered_btn is btn and hover_progress > 0:
+                bar_w = int((x2 - x1) * hover_progress)
+                cv2.rectangle(frame, (x1, y2 - 5), (x1 + bar_w, y2), (0, 255, 255), -1)
