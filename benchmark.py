@@ -44,3 +44,49 @@ def run_benchmark(video_path: Path | None, synthetic_frames: int = 30) -> dict[s
                 frame = np.zeros((480, 640, 3), dtype=np.uint8)
             frame_idx += 1
 
+            detection = tracker.detect(frame)
+            state = engine.update(
+                detection.points,
+                has_hand_detection=detection.points is not None or detection.confidence > 0,
+            )
+            frame_ms = (time.perf_counter() - t_start) * 1000.0
+            telemetry.record_frame(
+                frame_ms=frame_ms,
+                inference_ms=detection.inference_ms,
+                hand_detected=detection.points is not None,
+                debounce_rejected=state.debounce_rejected,
+                raw_point=state.raw_point,
+                smoothed_point=state.smoothed_point,
+            )
+    finally:
+        if cap is not None:
+            cap.release()
+        tracker.close()
+
+    json_path = telemetry.export_json()
+    csv_path = telemetry.export_csv()
+    return {
+        "snapshot": asdict(telemetry.snapshot()),
+        "json_path": str(json_path),
+        "csv_path": str(csv_path),
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Offline Air Drawing Studio benchmark.")
+    parser.add_argument(
+        "--video",
+        type=Path,
+        default=None,
+        help="Optional .mp4 path. If omitted, runs synthetic frames to benchmark baseline overhead.",
+    )
+    parser.add_argument(
+        "--frames",
+        type=int,
+        default=30,
+        help="Number of synthetic frames when --video is omitted (default: 30).",
+    )
+    args = parser.parse_args()
+
+    result = run_benchmark(args.video, synthetic_frames=max(1, args.frames))
+    print(json.dumps(result, indent=2))
