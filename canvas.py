@@ -37,3 +37,42 @@ class Canvas:
         return len(self._undo_stack) > 0
 
     def can_redo(self) -> bool:
+        return len(self._redo_stack) > 0
+
+    def undo(self) -> bool:
+        """Restore the most recent canvas snapshot."""
+        if not self._undo_stack:
+            return False
+        self._redo_stack.append(self.layer.copy())
+        self.layer = self._undo_stack.pop()
+        return True
+
+    def redo(self) -> bool:
+        """Re-apply a previously undone canvas snapshot."""
+        if not self._redo_stack:
+            return False
+        self._undo_stack.append(self.layer.copy())
+        self.layer = self._redo_stack.pop()
+        return True
+
+    def clear(self) -> None:
+        """Clear the canvas while preserving undo history."""
+        if np.any(self.layer):
+            self.push_undo_snapshot()
+            self.layer[:] = 0
+
+    def draw_freehand(
+        self,
+        pt1: tuple[int, int] | None,
+        pt2: tuple[int, int],
+        color: tuple[int, int, int],
+        radius: int,
+    ) -> None:
+        """Draw a smooth segment from pt1 to pt2 (or a dot if pt1 is None)."""
+        if pt1 is not None:
+            cv2.line(self.layer, pt1, pt2, color, radius * 2)
+        cv2.circle(self.layer, pt2, radius, color, -1)
+
+    def erase_segment(
+        self,
+        pt1: tuple[int, int] | None,
