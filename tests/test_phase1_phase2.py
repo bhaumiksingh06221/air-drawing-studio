@@ -128,3 +128,60 @@ class TestGestureEngine(unittest.TestCase):
         # Frame 3: confirmed DRAW
         s3 = engine.update(draw_pts_1, now=1.2)
         self.assertTrue(s3.confirmed)
+        self.assertEqual(s3.stable_gesture, Gesture.DRAW)
+        self.assertEqual(s3.smoothed_point, (100, 100))
+
+        # Frame 4: EMA smoothing moves halfway from (100,100) to (200,100)
+        s4 = engine.update(draw_pts_2, now=1.3)
+        self.assertEqual(s4.smoothed_point, (150, 100))
+
+        # Single-frame flicker to ERASE triggers debounce_rejected when reverting
+        erase_pts = make_hand_points()
+        s5 = engine.update(erase_pts, now=1.4)
+        self.assertFalse(s5.confirmed)
+        s6 = engine.update(draw_pts_2, now=1.5)
+        self.assertTrue(s6.debounce_rejected)
+
+    def test_color_change_cooldown(self) -> None:
+        engine = GestureEngine(stable_frames=2, cooldown_sec=5.0)
+        peace = make_hand_points(index_up=True, middle_up=True)
+        pause = make_hand_points(
+            thumb_up=True, index_up=True, middle_up=True, ring_up=True, pinky_up=True
+        )
+
+        engine.update(peace, now=10.0)
+        s2 = engine.update(peace, now=10.1)
+        self.assertTrue(s2.color_change_triggered)
+
+        # Switch away and back within cooldown -> should NOT trigger again
+        engine.update(pause, now=10.2)
+        engine.update(pause, now=10.3)
+        engine.update(peace, now=11.0)
+        s6 = engine.update(peace, now=11.1)
+        self.assertFalse(s6.color_change_triggered)
+
+
+class TestTelemetry(unittest.TestCase):
+    def test_snapshot_and_exports(self) -> None:
+        tracker = TelemetryTracker(window_size=10)
+        tracker.record_frame(20.0, 8.0, True, False, (100, 100), (97, 96))
+        tracker.record_frame(20.0, 12.0, False, True, None, None)
+
+        snap = tracker.snapshot()
+        self.assertEqual(snap.total_frames, 2)
+        self.assertAlmostEqual(snap.fps, 50.0)
+        self.assertAlmostEqual(snap.avg_inference_ms, 10.0)
+        self.assertAlmostEqual(snap.hand_drop_rate_pct, 50.0)
+        self.assertEqual(snap.debounce_rejections, 1)
+        self.assertAlmostEqual(snap.avg_jitter_px, 5.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            json_path = tracker.export_json(Path(tmp))
+            csv_path = tracker.export_csv(Path(tmp))
+            data = json.loads(json_path.read_text(encoding="utf-8"))
+            self.assertEqual(data["total_frames"], 2)
+            self.assertTrue(csv_path.is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
