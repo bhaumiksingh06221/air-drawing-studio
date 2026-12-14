@@ -108,3 +108,23 @@ class Canvas:
         tool: ToolMode,
         start_pt: tuple[int, int],
         end_pt: tuple[int, int],
+        color: tuple[int, int, int],
+        radius: int,
+    ) -> None:
+        """Save undo snapshot and commit a geometric shape onto the canvas."""
+        self.push_undo_snapshot()
+        self.render_shape(self.layer, tool, start_pt, end_pt, color, radius)
+
+    def composite(self, frame: np.ndarray) -> np.ndarray:
+        """Overlay non-empty canvas pixels onto a BGR camera frame."""
+        output = frame.copy()
+        mask = np.any(self.layer > 0, axis=2)
+        output[mask] = self.layer[mask]
+        return output
+
+    def to_transparent_png(self) -> np.ndarray:
+        """Return a 4-channel BGRA image with transparent background."""
+        bgra = cv2.cvtColor(self.layer, cv2.COLOR_BGR2BGRA)
+        mask = np.any(self.layer > 0, axis=2)
+        bgra[:, :, 3] = np.where(mask, 255, 0).astype(np.uint8)
+        return bgra
