@@ -20,3 +20,22 @@ MODEL_DOWNLOAD_URL = (
 EXPECTED_MODEL_SHA256: str | None = (
     "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
 )
+
+# ---------------- CAMERA & WINDOW ----------------
+CAMERA_INDEX = 0
+FRAME_WIDTH = 1280
+FRAME_HEIGHT = 720
+WINDOW_TITLE = "Air Drawing Studio (Hardened)"
+
+# ---------------- TRACKING & GESTURE TUNING ----------------
+MIN_HAND_DETECTION_CONFIDENCE = 0.5
+MIN_HAND_PRESENCE_CONFIDENCE = 0.5
+MIN_TRACKING_CONFIDENCE = 0.5
+MIN_HANDEDNESS_CONFIDENCE = 0.5
+
+SMOOTHING_ALPHA = 0.55          # EMA smoothing factor (0 < alpha <= 1; higher = less lag)
+STABLE_FRAMES = 2               # Consecutive frames required to confirm a gesture
+GESTURE_COOLDOWN_SEC = 0.8      # Cooldown between discrete actions (e.g., color switch)
+CLEAR_HOLD_SEC = 1.5            # Hold duration required for destructive clear
+
+# ---------------- DRAWING DEFAULTS ----------------
