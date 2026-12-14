@@ -80,3 +80,39 @@ class TestExporter(unittest.TestCase):
             wrote = exporter.write_frame(np.zeros((120, 160, 3), dtype=np.uint8))
             self.assertFalse(wrote)
             self.assertFalse(exporter.is_recording)
+            self.assertTrue(rec_path.is_file())
+
+
+class TestToolbar(unittest.TestCase):
+    def test_hover_dwell_and_hold_to_clear(self) -> None:
+        toolbar = Toolbar(1280)
+        # First color button is at (14, 10, 50, 54)
+        btn, prog, trig = toolbar.update_hover((25, 25), now=1.0)
+        self.assertIsNotNone(btn)
+        self.assertEqual(prog, 0.0)
+        self.assertFalse(trig)
+
+        btn, prog, trig = toolbar.update_hover((25, 25), now=1.5)
+        self.assertEqual(prog, 1.0)
+        self.assertTrue(trig)
+
+        # CLEAR button requires longer hold (1.5s)
+        clear_btn = [b for b in toolbar.buttons if b.value == "CLEAR"][0]
+        cx = (clear_btn.rect[0] + clear_btn.rect[2]) // 2
+        cy = (clear_btn.rect[1] + clear_btn.rect[3]) // 2
+        toolbar.update_hover((cx, cy), now=2.0)
+        _, prog_half, trig_half = toolbar.update_hover((cx, cy), now=2.5)
+        self.assertLess(prog_half, 1.0)
+        self.assertFalse(trig_half)
+
+        _, prog_full, trig_full = toolbar.update_hover((cx, cy), now=3.6)
+        self.assertEqual(prog_full, 1.0)
+        self.assertTrue(trig_full)
+
+        # Drawing toolbar onto a frame should succeed
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        toolbar.draw(frame, 0, ToolMode.FREEHAND, btn, 0.5)
+
+
+if __name__ == "__main__":
+    unittest.main()
